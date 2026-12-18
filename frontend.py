@@ -19,16 +19,6 @@ if "page" not in st.session_state:
     st.session_state["page"] = "Dashboard"
 
 
-# ---------------- NAVIGATION CALLBACKS ----------------
-
-def open_db_calling():
-    st.session_state["page"] = "DB Calling"
-
-
-def back_to_dashboard():
-    st.session_state["page"] = "Dashboard"
-
-
 # ---------------- ERROR HANDLING ----------------
 
 def show_error(e):
@@ -50,9 +40,9 @@ with st.sidebar:
 
     st.subheader("Navigation")
 
-    page = st.radio(
+    st.radio(
         "Select Page",
-        ["Dashboard", "Web Search", "DB Calling"],
+        ["Dashboard"],
         key="page"
     )
 
@@ -72,7 +62,7 @@ with st.sidebar:
 
 # ---------------- WEB SEARCH DIALOG ----------------
 
-@st.dialog("🌐 Web Search")
+@st.dialog("🌐 Web Search",width = "large")
 def web_search_dialog():
 
     st.write("Enter your search query")
@@ -119,160 +109,163 @@ def web_search_dialog():
                 st.warning("Please enter a query.")
 
 
+# ---------------- DB CALLING DIALOG ----------------
+
+@st.dialog("🗄️ Database Calling",width = "large")
+def db_calling_dialog():
+
+    st.subheader("🔍 Ask Your Database")
+
+    st.write(
+        "Enter your question and select the table "
+        "from which you want to retrieve information."
+    )
+
+    # Fetch available tables
+
+    tables = []
+
+    try:
+
+        schema_response = requests.get(
+            f"{API_URL}/schema",
+            timeout=30
+        )
+
+        schema_response.raise_for_status()
+
+        tables = schema_response.json()["tables"]
+
+    except requests.RequestException as e:
+
+        show_error(e)
+
+    # ---------------- DATABASE QUERY FORM ----------------
+
+    if tables:
+
+        table_names = [
+            table["table_name"]
+            for table in tables
+        ]
+
+        with st.form("DBCallingDialogForm"):
+
+            db_query = st.text_input(
+                "Enter your query",
+                placeholder="Example: Show all trainer notes"
+            )
+
+            selected_table = st.selectbox(
+                "Select Database Table",
+                table_names
+            )
+
+            submit = st.form_submit_button(
+                "Execute Query",
+                use_container_width=True
+            )
+
+            if submit:
+
+                if db_query.strip():
+
+                    try:
+
+                        with st.spinner(
+                            f"Fetching records from {selected_table}..."
+                        ):
+
+                            response = requests.post(
+                                f"{API_URL}/db-query",
+                                json={
+                                    "query": db_query,
+                                    "table_name": selected_table
+                                },
+                                timeout=60
+                            )
+
+                            response.raise_for_status()
+
+                            result = response.json()
+
+                        st.success("Database response received!")
+
+                        st.subheader("Your Answer")
+
+                        st.markdown(result["answer"])
+
+                    except requests.RequestException as e:
+
+                        show_error(e)
+
+                else:
+
+                    st.warning("Please enter a query.")
+
+    else:
+
+        st.warning("No database tables available.")
+
+    st.divider()
+
+    # ---------------- AVAILABLE TABLES ----------------
+
+    st.subheader("📋 Available Supabase Tables")
+
+    if tables:
+
+        for table in tables:
+
+            table_name = table["table_name"]
+            columns = table["columns"]
+
+            st.button(
+                f"📁 {table_name}",
+                key=f"table_{table_name}",
+                help="Columns: " + ", ".join(columns),
+                use_container_width=True
+            )
+
+
 # ---------------- MAIN DASHBOARD ----------------
 
-if page == "Dashboard":
+st.title("🤖 AI Tool Calling Dashboard")
 
-    st.title("🤖 AI Tool Calling Dashboard")
+st.write("Welcome! Select a tool to get started.")
 
-    st.write("Welcome! Select a tool to get started.")
+st.divider()
 
-    st.divider()
+col1, col2 = st.columns(2)
 
-    col1, col2 = st.columns(2)
 
-    with col1:
+# ---------------- WEB SEARCH CARD ----------------
 
-        st.subheader("🌐 Web Search")
+with col1:
 
-        st.write("Search information from the internet.")
+    st.subheader("🌐 Web Search")
 
-        if st.button("Open Web Search", use_container_width=True):
+    st.write("Search information from the internet.")
 
-            web_search_dialog()
+    if st.button(
+        "Open Web Search",
+        use_container_width=True
+    ):
 
-    with col2:
+        web_search_dialog()
 
-        st.subheader("🗄️ DB Calling")
 
-        st.write("Retrieve information from the database.")
+# ---------------- DB CALLING CARD ----------------
 
-        st.button(
-            "Open DB Calling",
-            use_container_width=True,
-            on_click=open_db_calling
-        )
+with col2:
 
+    st.subheader("🗄️ DB Calling")
 
-# ---------------- WEB SEARCH PAGE ----------------
+    st.write("Retrieve information from the database.")
 
-elif page == "Web Search":
+    if st.button(
+        "Open DB Calling",
+        use_container_width=True
+    ):
 
-    st.title("🌐 Web Search")
-
-    st.write("Search for information from the internet.")
-
-    st.divider()
-
-    with st.form("WebSearchPageForm"):
-
-        query = st.text_input(
-            "Enter your question",
-            placeholder="Example: What is Generative AI?"
-        )
-
-        submit = st.form_submit_button("Search")
-
-        if submit:
-
-            if query.strip():
-
-                try:
-
-                    with st.spinner("Searching the web..."):
-
-                        response = requests.post(
-                            f"{API_URL}/websearch",
-                            json={"query": query},
-                            timeout=60
-                        )
-
-                        response.raise_for_status()
-
-                        result = response.json()
-
-                    st.success("Search completed!")
-
-                    st.subheader("Your Answer")
-
-                    st.markdown(result["answer"])
-
-                except requests.RequestException as e:
-
-                    show_error(e)
-
-            else:
-
-                st.warning("Please enter a question.")
-
-    # Back to Dashboard button
-
-    st.divider()
-
-    st.button(
-        "🏠 Back to Dashboard",
-        use_container_width=True,
-        on_click=back_to_dashboard
-    )
-
-
-# ---------------- DATABASE PAGE ----------------
-
-elif page == "DB Calling":
-
-    st.title("🗄️ Database Calling")
-
-    st.write("Enter your query to retrieve database information.")
-
-    st.divider()
-
-    with st.form("DBQueryForm"):
-
-        db_query = st.text_input(
-            "Enter your query",
-            placeholder="Example: Show all students"
-        )
-
-        submit = st.form_submit_button("Execute Query")
-
-        if submit:
-
-            if db_query.strip():
-
-                try:
-
-                    with st.spinner("Fetching database records..."):
-
-                        response = requests.post(
-                            f"{API_URL}/db-query",
-                            json={"query": db_query},
-                            timeout=60
-                        )
-
-                        response.raise_for_status()
-
-                        result = response.json()
-
-                    st.success("Database response received!")
-
-                    st.subheader("Your Answer")
-
-                    st.markdown(result["answer"])
-
-                except requests.RequestException as e:
-
-                    show_error(e)
-
-            else:
-
-                st.warning("Please enter a query.")
-
-    # Back to Dashboard button
-
-    st.divider()
-
-    st.button(
-        "🏠 Back to Dashboard",
-        use_container_width=True,
-        on_click=back_to_dashboard
-    )
+        db_calling_dialog()
